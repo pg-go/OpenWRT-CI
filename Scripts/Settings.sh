@@ -28,7 +28,6 @@ sed -i "s/hostname='.*'/hostname='$WRT_NAME'/g" $CFG_FILE
 echo "CONFIG_PACKAGE_luci=y" >> ./.config
 echo "CONFIG_LUCI_LANG_zh_Hans=y" >> ./.config
 echo "CONFIG_PACKAGE_luci-theme-$WRT_THEME=y" >> ./.config
-echo "CONFIG_PACKAGE_luci-app-$WRT_THEME=y" >> ./.config
 echo "CONFIG_PACKAGE_luci-app-$WRT_THEME-config=y" >> ./.config
 
 #引入私有扩展配置
@@ -51,3 +50,8 @@ if [[ "${WRT_TARGET^^}" == *"QUALCOMMAX"* ]]; then
 		echo "qualcommax set up nowifi successfully!"
 	fi
 fi
+
+#首启定制（主机名按机型 / LAN 172.16.5.1 / EasyTier 配置）
+mkdir -p ./files/etc/uci-defaults
+cp -f "$GITHUB_WORKSPACE/Scripts/97-custom-init" ./files/etc/uci-defaults/97-custom-init
+chmod +x ./files/etc/uci-defaults/97-custom-init
