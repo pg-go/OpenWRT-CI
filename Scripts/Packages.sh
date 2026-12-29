@@ -77,6 +77,33 @@ rm -rf /tmp/luci-app-devicemanager-src
 [ -f ./package/devicemanager/Makefile ] && [ -f ./package/luci-app-devicemanager/Makefile ] || { echo "devicemanager copy failed!"; exit 1; }
 echo "devicemanager has been installed!"
 
+#sing-box 自动跟最新正式版（查 GitHub API 改 feed 包版本+哈希，失败回退 feed 版本）
+UPDATE_SINGBOX_LATEST() {
+	local SB_MK="./feeds/packages/net/sing-box/Makefile"
+	[ -f "$SB_MK" ] || { echo "sing-box Makefile not found, skip"; return 0; }
+	local CUR_VER LATEST_VER NEW_HASH AUTH=()
+	[ -n "$GITHUB_TOKEN" ] && AUTH=(-H "Authorization: Bearer $GITHUB_TOKEN")
+	CUR_VER=$(grep -Po '^PKG_VERSION:=\K.*' "$SB_MK" | head -1)
+	LATEST_VER=$(curl -sfL "${AUTH[@]}" "https://api.github.com/repos/SagerNet/sing-box/releases/latest" | jq -r '.tag_name // empty' | sed 's/^v//')
+	if ! echo "$LATEST_VER" | grep -qE '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+		echo "sing-box latest version query failed, keep feed version $CUR_VER"
+		return 0
+	fi
+	if [ "$LATEST_VER" = "$CUR_VER" ]; then
+		echo "sing-box already latest: $CUR_VER"
+		return 0
+	fi
+	NEW_HASH=$(curl -sfL "https://codeload.github.com/SagerNet/sing-box/tar.gz/v$LATEST_VER" | sha256sum | cut -d ' ' -f 1)
+	if ! echo "$NEW_HASH" | grep -qE '^[0-9a-f]{64}$'; then
+		echo "sing-box $LATEST_VER tarball download failed, keep feed version $CUR_VER"
+		return 0
+	fi
+	sed -i "s/^PKG_VERSION:=.*/PKG_VERSION:=$LATEST_VER/" "$SB_MK"
+	sed -i "s/^PKG_HASH:=.*/PKG_HASH:=$NEW_HASH/" "$SB_MK"
+	echo "sing-box updated: $CUR_VER -> $LATEST_VER"
+}
+UPDATE_SINGBOX_LATEST
+
 # Migrate both imported packages and the real feed directories behind package/feeds.
 MIGRATE_RUST_PACKAGE_HELPERS() {
 	local makefile
