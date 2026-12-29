@@ -28,7 +28,6 @@ sed -i "s/hostname='.*'/hostname='$WRT_NAME'/g" $CFG_FILE
 echo "CONFIG_PACKAGE_luci=y" >> ./.config
 echo "CONFIG_LUCI_LANG_zh_Hans=y" >> ./.config
 echo "CONFIG_PACKAGE_luci-theme-$WRT_THEME=y" >> ./.config
-echo "CONFIG_PACKAGE_luci-app-$WRT_THEME=y" >> ./.config
 echo "CONFIG_PACKAGE_luci-app-$WRT_THEME-config=y" >> ./.config
 
 #引入私有扩展配置
@@ -51,3 +50,23 @@ if [[ "${WRT_TARGET^^}" == *"QUALCOMMAX"* ]]; then
 		echo "qualcommax set up nowifi successfully!"
 	fi
 fi
+
+#WIFI 默认名按频段：2.4G=LUO、5G=LUO_5G，密码取 WRT_WORD
+#（上游 mac80211.uc 按 主机名-频段后缀 拼 SSID、默认密码 12345678，这里定点改）
+if [ -f "$WIFI_UC" ]; then
+	python3 - "$WIFI_UC" <<'PYEOF'
+import sys, pathlib
+p = pathlib.Path(sys.argv[1]); s = p.read_text()
+old = "\t\treturn substr(hostname, 0, size) + '-' + suffix;"
+new = "\t\tif (band == '2G') return 'LUO';\n\t\tif (band == '5G') return 'LUO_5G';\n" + old
+assert old in s, 'mac80211.uc SSID anchor not found'
+p.write_text(s.replace(old, new))
+print('wifi ssid patched: LUO / LUO_5G')
+PYEOF
+	sed -i "s/'12345678'/'$WRT_WORD'/g" "$WIFI_UC"
+fi
+
+#首启定制（主机名按机型 / LAN 172.16.5.1 / EasyTier 配置 / WIFI 启用）
+mkdir -p ./files/etc/uci-defaults
+cp -f "$GITHUB_WORKSPACE/Scripts/97-custom-init" ./files/etc/uci-defaults/97-custom-init
+chmod +x ./files/etc/uci-defaults/97-custom-init
