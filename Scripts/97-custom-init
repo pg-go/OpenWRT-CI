@@ -67,4 +67,44 @@ if [ -f /etc/config/wireless ]; then
 	uci commit wireless
 fi
 
+# USB 网口（手机共享/随身 WiFi，usb0）+ 防火墙 WAN 区 + IPv6 中继
+# （取自 usb_uhttp_soft_2.sh 阶段 II；首启时服务尚未启动，不重启服务）
+uci set network.USB=interface
+uci set network.USB.proto='dhcp'
+uci set network.USB.device='usb0'
+uci set network.USB6=interface
+uci set network.USB6.proto='dhcpv6'
+uci set network.USB6.device='usb0'
+uci set network.USB6.reqaddress='try'
+uci set network.USB6.reqprefix='auto'
+uci set network.USB6.norelease='1'
+uci commit network
+
+WAN_ZONE_ID=$(uci show firewall 2>/dev/null | grep "@zone.*\.name='wan'" | awk -F. '{print $2}' | head -n 1)
+if [ -n "$WAN_ZONE_ID" ]; then
+	uci -q del_list firewall.${WAN_ZONE_ID}.network='USB'
+	uci -q del_list firewall.${WAN_ZONE_ID}.network='USB6'
+	uci add_list firewall.${WAN_ZONE_ID}.network='USB'
+	uci add_list firewall.${WAN_ZONE_ID}.network='USB6'
+	uci commit firewall
+fi
+
+# IPv6 中继：lan 从 USB6 / wan6 中继 RA、DHCPv6、NDP
+uci set dhcp.lan.ra='relay'
+uci set dhcp.lan.ndp='relay'
+uci set dhcp.lan.dhcpv6='relay'
+uci set dhcp.lan.ra_management='1'
+for i in USB6 wan6; do
+	uci set dhcp.$i=dhcp
+	uci set dhcp.$i.interface="$i"
+	uci set dhcp.$i.ignore='1'
+	uci set dhcp.$i.master='1'
+	uci set dhcp.$i.ra='relay'
+	uci set dhcp.$i.dhcpv6='relay'
+	uci set dhcp.$i.ndp='relay'
+	uci -q del_list dhcp.$i.ra_flags='none'
+	uci add_list dhcp.$i.ra_flags='none'
+done
+uci commit dhcp
+
 exit 0
