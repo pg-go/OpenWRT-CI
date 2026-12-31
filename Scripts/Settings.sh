@@ -51,17 +51,17 @@ if [[ "${WRT_TARGET^^}" == *"QUALCOMMAX"* ]]; then
 	fi
 fi
 
-#WIFI 默认名按频段：2.4G=LUO、5G=LUO_5G，密码取 WRT_WORD
+#WIFI 默认名按频段：2.4G=$WRT_SSID、5G=${WRT_SSID}_5G，密码取 WRT_WORD
 #（上游 mac80211.uc 按 主机名-频段后缀 拼 SSID、默认密码 12345678，这里定点改）
 if [ -f "$WIFI_UC" ]; then
-	python3 - "$WIFI_UC" <<'PYEOF'
+	python3 - "$WIFI_UC" "$WRT_SSID" <<'PYEOF'
 import sys, pathlib
-p = pathlib.Path(sys.argv[1]); s = p.read_text()
+p = pathlib.Path(sys.argv[1]); ssid = sys.argv[2]; s = p.read_text()
 old = "\t\treturn substr(hostname, 0, size) + '-' + suffix;"
-new = "\t\tif (band == '2G') return 'LUO';\n\t\tif (band == '5G') return 'LUO_5G';\n" + old
+new = "\t\tif (band == '2G') return '%s';\n\t\tif (band == '5G') return '%s_5G';\n" % (ssid, ssid) + old
 assert old in s, 'mac80211.uc SSID anchor not found'
 p.write_text(s.replace(old, new))
-print('wifi ssid patched: LUO / LUO_5G')
+print('wifi ssid patched: %s / %s_5G' % (ssid, ssid))
 PYEOF
 	sed -i "s/'12345678'/'$WRT_WORD'/g" "$WIFI_UC"
 fi

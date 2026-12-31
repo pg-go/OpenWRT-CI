@@ -1,19 +1,26 @@
 #!/bin/sh
-# ZN-M2 / NN6000-V2 首启定制：主机名按机型区分，LAN 172.16.5.1，
-# EasyTier 照 Moto 配置，虚拟 IP 10.0.0.5、代理网段 172.16.5.0/24。
+# 首启定制：身份按机型区分（915: LAN 172.16.8.1/ET 10.0.0.8/915-LT；
+# ZN-M2/NN6000-V2: LAN 172.16.5.1/ET 10.0.0.5），EasyTier 其余照 Moto 配置。
 # 注意：network_secret 明文进公开仓库，用户已知悉（与 Moto/Pig/915 同口径）。
 
 BOARD="$(cat /tmp/sysinfo/board_name 2>/dev/null)"
+# 身份按机型区分：915(NX30 Pro) 与 ZN-M2/NN6000-V2 不串
 case "$BOARD" in
-	zn,m2) HOSTNAME="ZN-M2" ;;
-	link,nn6000-v2) HOSTNAME="NN6000-V2" ;;
-	*) HOSTNAME="ZN-M2" ;;
+	h3c,magic-nx30-pro*)
+		HOSTNAME="915"; LAN_IP="172.16.8.1"; ET_IP="10.0.0.8"; ET_NAME="915-LT"
+		PROXY_NET="172.16.8.0/24"; SSID_2G="915"; SSID_5G="915_5G"; WIFI_KEY="11112222" ;;
+	link,nn6000-v2)
+		HOSTNAME="NN6000-V2"; LAN_IP="172.16.5.1"; ET_IP="10.0.0.5"; ET_NAME="$HOSTNAME"
+		PROXY_NET="172.16.5.0/24"; SSID_2G="LUO"; SSID_5G="LUO_5G"; WIFI_KEY="18682296334" ;;
+	*)
+		HOSTNAME="ZN-M2"; LAN_IP="172.16.5.1"; ET_IP="10.0.0.5"; ET_NAME="$HOSTNAME"
+		PROXY_NET="172.16.5.0/24"; SSID_2G="LUO"; SSID_5G="LUO_5G"; WIFI_KEY="18682296334" ;;
 esac
 
 uci set system.@system[0].hostname="$HOSTNAME"
 uci commit system
 
-uci set network.lan.ipaddr='172.16.5.1'
+uci set network.lan.ipaddr="$LAN_IP"
 uci set network.lan.netmask='255.255.255.0'
 uci commit network
 
@@ -30,7 +37,7 @@ config easytier
 	option tcp_port '11010'
 	option ws_port '11011'
 	option wss_port '11012'
-	option desvice_name '$HOSTNAME'
+	option desvice_name '$ET_NAME'
 	option default_protocol '-'
 	option encryption_algorithm 'chacha20'
 	option multi_thread '1'
@@ -41,9 +48,9 @@ config easytier
 	option et_forward 'etfwlan etfwwan lanfwet wanfwet'
 	option network_name 'ET_okla'
 	option network_secret 'okla!!9527'
-	option ipaddr '10.0.0.5'
+	option ipaddr '$ET_IP'
 	list peeradd 'txt://etok.111091.xyz'
-	list proxy_network '172.16.5.0/24'
+	list proxy_network '$PROXY_NET'
 EASYTIER_EOF
 
 # WIFI：2.4G=LUO、5G=LUO_5G，启用无线（NO-WIFI 版无 wireless 配置，自动跳过）
@@ -57,14 +64,22 @@ if [ -f /etc/config/wireless ]; then
 		dev="$(uci get wireless.$iface.device 2>/dev/null)"
 		band="$(uci get wireless.$dev.band 2>/dev/null)"
 		case "$band" in
-			5g) uci set wireless.$iface.ssid='LUO_5G' ;;
-			*) uci set wireless.$iface.ssid='LUO' ;;
+			5g) uci set wireless.$iface.ssid="$SSID_5G" ;;
+			*) uci set wireless.$iface.ssid="$SSID_2G" ;;
 		esac
 		uci set wireless.$iface.encryption='psk2'
-		uci set wireless.$iface.key='18682296334'
+		uci set wireless.$iface.key="$WIFI_KEY"
 		uci set wireless.$iface.disabled='0'
 	done
 	uci commit wireless
+fi
+
+# 915 专属：DHCP 租约 6 小时、关数据包引导（照 915 原定制）
+if [ "$HOSTNAME" = "915" ]; then
+	uci set dhcp.lan.leasetime='6h'
+	uci commit dhcp
+	uci set network.globals.packet_steering='0'
+	uci commit network
 fi
 
 # USB 网口（手机共享/随身 WiFi，usb0）+ 防火墙 WAN 区 + IPv6 中继
